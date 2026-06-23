@@ -1,16 +1,16 @@
 # Gauge — a minimal Claude-only menu bar app
 
 Gauge is a minimal, single-purpose macOS menu bar app: it shows **only Claude**
-usage, reusing the `CodexBarCore` library for all data fetching.
-No 55-provider machinery, no widget, no CLI, no Sparkle/hotkeys/particles — just the
-Claude card you wanted, in a clean SwiftUI `MenuBarExtra`.
+usage. No multi-provider machinery, no widget, no CLI, no Sparkle/hotkeys/particles
+— just the Claude card, in a clean SwiftUI `MenuBarExtra`.
 
-It is a new `Gauge` executable target in this package; it **does not modify** any
-existing CodexBar code. `CodexBarCore` is used as a library.
+It is a self-contained Swift package. Data fetching is handled by a vendored copy
+of `CodexBarCore` (the library extracted from [CodexBar](https://github.com/steipete/CodexBar));
+Gauge links it as a library and adds nothing else.
 
 ## What it shows
 
-Per discovered Claude account, one card (mirrors CodexBar's Claude card):
+For the local Claude account, one card:
 
 - Header: account email · plan (Max/Pro/…) · org · "Updated Xm ago"
 - Bars: **Session** (5h), **Weekly** (7d), **Sonnet**, **Daily Routines**, **Extra usage**
@@ -18,11 +18,10 @@ Per discovered Claude account, one card (mirrors CodexBar's Claude card):
   "Runs out in …").
 - Cost block (from local logs, no auth): Today $, 30d $, 30d tokens, latest tokens,
   a daily cost bar chart, "Top model", and the "Estimated from local Claude logs" note.
-- Multi-account: a switcher appears when more than one account is found.
 
 Menu-bar text default: **Session % left** (change in Settings → Session/Weekly/Both/Icon).
 
-## Data sources (same as CodexBar)
+## Data sources
 
 1. **Live bars** — Anthropic API (OAuth `/api/oauth/usage` or claude.ai web). Current
    snapshot only; needs the Keychain/cookie grant.
@@ -47,26 +46,28 @@ show a sign-in hint. If the prompt ever disappears, click the menu-bar icon or p
 re-trigger it.
 
 Gauge sets its Claude Keychain prompt mode to `always` (so an automatic refresh is allowed
-to ask); CodexBar defaults this to "only on user action".
+to ask) and uses a private Keychain cache namespace (`com.gnijo.gauge.cache`) so it never
+prompts on CodexBar's cache.
 
 ## Build / run
 
 ```bash
-# debug build
-swift build --product Gauge
-# tests (offline: mapping + formatting, no network/keychain)
-swift test --filter GaugeTests
-
-# release + app bundle (what was launched for you)
+# release build (what ships) — the app
 swift build -c release --product Gauge
-# (Gauge.app is assembled from .build/release/Gauge with Contents/Info.plist:
-#  bundle id com.gnijo.gauge, LSUIElement=true so there's no Dock icon, macOS 14+)
-codesign --force --deep --sign - Gauge.app   # ad-hoc; fine for local use
-open -n ./Gauge.app
+
+# assemble Gauge.app + dmg, then tag + publish a GitHub release
+./release.sh --dry-run     # build + package only
+./release.sh               # publish v<plist version> to origin
 ```
 
-`Gauge.app/` is a build artifact and is git-ignored. Rebuild it from the release binary
-any time with the steps above.
+The release binary is assembled into `Gauge.app` (bundle id `com.gnijo.gauge`,
+`LSUIElement=true` so there's no Dock icon, macOS 14+) and ad-hoc signed. `Gauge.app/`
+and the dmg are git-ignored build artifacts.
+
+> **Debug builds & tests need full Xcode.** The `#Preview` blocks (under `#if DEBUG`)
+> use Xcode's `PreviewsMacros` plugin, which Command Line Tools alone don't ship. The
+> release build excludes them, so the app builds fine on CLT; `swift build` (debug) and
+> `swift test --filter GaugeTests` require `xcode-select` pointed at Xcode.app.
 
 ## Files (`Sources/Gauge/`)
 
@@ -75,22 +76,24 @@ any time with the steps above.
 | `GaugeModels.swift` | The fixed type contract (`GaugeCard`/`GaugeBar`/`GaugeCost`/…) |
 | `GaugeApp.swift` | `@main`, `MenuBarExtra`, menu-bar label, Settings scene; starts the store in `init` |
 | `Store.swift` | `@MainActor @Observable` state: accounts, cards, refresh timer, settings |
-| `Discovery.swift` | Enumerates accounts (OAuth always offered + browser sessions + manual tokens) |
+| `Discovery.swift` | Single Claude OAuth account (the local Claude CLI login) |
 | `Fetch.swift` | Maps `CodexBarCore` snapshots → `GaugeCard` (pure `mapBars`/`mapCost` are tested) |
 | `Sampler.swift` | Appends usage % to history JSONL each refresh (for the v1.1 chart) |
 | `Formatting.swift` | %/reset/$/token/"updated ago" strings |
 | `CardView.swift` / `BarRowView.swift` / `ProgressBarView.swift` / `CostChartView.swift` | The card UI |
-| `MenuContentView.swift` | Dropdown body + account switcher + Refresh/Settings/Quit |
-| `SettingsView.swift` | Menu-bar metric, show used/left, history days, add manual token |
+| `MenuContentView.swift` | Dropdown body + Refresh/Settings/Quit |
+| `SettingsView.swift` | Menu-bar metric, show used/left, history days |
+
+`Sources/CodexBarCore/`, `Sources/CodexBarMacroSupport/`, and `Sources/CodexBarMacros/`
+are the vendored data layer Gauge links.
 
 ## Known caveats / next steps
 
-- **Manual tokens** are stored unencrypted at `~/Library/Application Support/Gauge/accounts.json`.
-  Fine for a local tool; move to Keychain if you ever share builds.
 - **Subscription Utilization chart** not yet rendered (sampler is running; add the view in v1.1).
 - `ProgressBarView.swift` defines an unused `GaugeProgressBar` (BarRowView uses its own track).
   Harmless; wire it in or delete later.
 - No app icon yet (uses the SF `gauge.medium` glyph in the bar). Add `Resources/` + an
   `.icns` if you want a custom one.
-- Trimming `CodexBarCore` itself (it still carries all 55 providers) is a separate, optional
-  pass — Gauge only links what it uses, so the bloat costs compile time, not runtime surface.
+- `CodexBarCore` is vendored whole — it still carries all of CodexBar's providers. Gauge
+  only links what it uses, so the unused code costs compile time, not runtime surface.
+  Trimming it to a Claude-only core is an optional later pass.
