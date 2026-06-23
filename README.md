@@ -61,8 +61,28 @@ swift build -c release --product Gauge
 ```
 
 The release binary is assembled into `Gauge.app` (bundle id `com.gnijo.gauge`,
-`LSUIElement=true` so there's no Dock icon, macOS 14+) and ad-hoc signed. `Gauge.app/`
-and the dmg are git-ignored build artifacts.
+`LSUIElement=true` so there's no Dock icon, macOS 14+), Developer-ID signed with a
+hardened runtime, then **notarized and stapled** so it opens without the "Apple
+cannot verify Gauge is free of malware" Gatekeeper warning. `Gauge.app/` and the dmg
+are git-ignored build artifacts.
+
+`release.sh` needs a paid Apple Developer account, a one-time setup:
+
+- a **Developer ID Application** certificate in your login keychain. Creating one is
+  **Account-Holder-only** (an Admin App Store Connect API key gets a 403), so make it
+  via developer.apple.com → Certificates → **+** → *Developer ID Application* (upload a
+  CSR from Keychain Access), download the `.cer`, then import it next to its private key
+  (`security import …`). Team for this cert: `P2U3P8B923`.
+- a stored notary credential profile. An App Store Connect API key works (and *can*
+  notarize even though it can't mint the cert):
+
+  ```bash
+  xcrun notarytool store-credentials gauge-notary \
+    --key <AuthKey_XXXX.p8> --key-id <key-id> --issuer <issuer-id>
+  ```
+
+  Override the auto-detected identity / profile with `SIGN_IDENTITY=…` /
+  `NOTARY_PROFILE=…` if needed.
 
 > **Debug builds & tests need full Xcode.** The `#Preview` blocks (under `#if DEBUG`)
 > use Xcode's `PreviewsMacros` plugin, which Command Line Tools alone don't ship. The
