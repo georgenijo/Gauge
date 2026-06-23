@@ -1,0 +1,22 @@
+# Xcode user/session
+xcuserdata/
+.swiftpm/xcode/xcshareddata/
+*.env
+*.local
+
+# Build products
+.build/
+DerivedData
+
+# Release artifacts
+*.dmg
+*.zip
+*.dSYM*
+Icon.iconset
+
+# App bundle (build artifact)
+Gauge.app/
+
+# Misc
+.DS_Store
+.vscode/
