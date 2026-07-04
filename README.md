@@ -1,3 +1,5 @@
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg"><img src="docs/banner.svg" alt="gauge — Claude usage in the menu bar" width="100%"></picture>
+
 # Gauge — a minimal Claude-only menu bar app
 
 Gauge is a minimal, single-purpose macOS menu bar app: it shows **only Claude**
